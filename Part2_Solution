@@ -1,0 +1,96 @@
+CREATE TABLE Company (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE TABLE Warehouse (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    company_id BIGINT NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    address VARCHAR(500),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (company_id) REFERENCES Company(id) ON DELETE CASCADE
+);
+
+
+CREATE TABLE Product (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    sku VARCHAR(100) UNIQUE NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    price DECIMAL(12,2) NOT NULL DEFAULT 0,
+    is_bundle BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE TABLE ProductBundleItems (
+    bundle_id BIGINT NOT NULL,
+    product_id BIGINT NOT NULL,
+    quantity INT NOT NULL DEFAULT 1,
+    PRIMARY KEY (bundle_id, product_id),
+    FOREIGN KEY (bundle_id) REFERENCES Product(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES Product(id)
+);
+
+
+CREATE TABLE Supplier (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(255) NOT NULL,
+    contact_info VARCHAR(500),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE TABLE SupplierProduct (
+    supplier_id BIGINT NOT NULL,
+    product_id BIGINT NOT NULL,
+    PRIMARY KEY (supplier_id, product_id),
+    FOREIGN KEY (supplier_id) REFERENCES Supplier(id),
+    FOREIGN KEY (product_id) REFERENCES Product(id)
+);
+
+
+CREATE TABLE Inventory (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    product_id BIGINT NOT NULL,
+    warehouse_id BIGINT NOT NULL,
+    quantity INT NOT NULL DEFAULT 0,
+    last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(product_id, warehouse_id),
+    FOREIGN KEY (product_id) REFERENCES Product(id),
+    FOREIGN KEY (warehouse_id) REFERENCES Warehouse(id)
+);
+
+
+CREATE TABLE InventoryHistory (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT,
+    inventory_id BIGINT NOT NULL,
+    change_type ENUM('IN','OUT','ADJUSTMENT') NOT NULL,
+    change_quantity INT NOT NULL,
+    changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (inventory_id) REFERENCES Inventory(id)
+);
+
+
+RELATIONSHIPS
+Company and Warehouse Many to Many
+Warehouse and Product Many to Many 
+Product and Supplier Many to Many  
+Inventory and InventoryHistory One to Many
+Product and ProductBundleItems Many to Many 
+
+
+
+INDEXES 
+Indexing & Constraints
+Product.sku   UNIQUE, for quick lookup.
+Inventory(product_id, warehouse_id) UNIQUE, prevents duplicates
+InventoryHistory.changed_at index for reported changes by time
+Inventory.inventory_id index for fast retrieval of history for an inventory item
+ProductBundleItems.bundle_id.product_id index for fast retrieval of bundle component
+
+Constraints
+PRIMARY KEY constraints on all id columns
+FOREIGN KEY references 

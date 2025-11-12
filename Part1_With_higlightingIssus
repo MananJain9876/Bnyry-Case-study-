@@ -1,0 +1,34 @@
+
+@app.route('/api/products', methods=['POST'])
+def create_product():
+    data = request.json
+    
+    #here we are adding product but missing the duplcate SKU checking as mentioned that they should be unique
+    #heree we are not cheking the null values as mthey can give us error 
+    product = Product(
+        name=data['name'],
+        sku=data['sku'],
+        price=data['price'],
+        warehouse_id=data['warehouse_id']
+    )
+    
+   
+# here we add product and commitng it but if inventory fails we have product without inventory so commit at last 
+    db.session.add(product)
+    db.session.commit()
+    
+   
+
+    #heree we are not cheking the null values as mthey can give us error 
+    #and as mentioned multiple inventories for multiple warehouses should be there but here there is only one 
+    inventory = Inventory(
+        product_id=product.id,
+        warehouse_id=data['warehouse_id'],
+        quantity=data['initial_quantity']
+    )
+    
+    db.session.add(inventory)
+    db.session.commit()  
+    
+   
+    return {"message": "Product created", "product_id": product.id}

@@ -1,0 +1,66 @@
+@PostMapping
+public ResponseEntity<?> createProduct(@RequestBody ProductRequest data) {
+
+    //here we are adding the null value check 
+    if (data.getName() == null || data.getSku() == null) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Missing required fields name or sku"));
+    }
+
+    //here we are checking the duplicate SKU
+    if (productRepository.existsBySku(data.getSku())) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "SKU  exist"));
+    }
+
+    //checking price cannot be 0
+    BigDecimal price = Optional.ofNullable(data.getPrice()).orElse(BigDecimal.ZERO);
+    if (price.compareTo(BigDecimal.ZERO) < 0) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Price cannot be-ve"));
+    }
+    //above we coudl have return the message itself but this is not he good practise we should return 
+    // the error type thats twhy i used combination of the error code and the message
+    // I learned this at my internship 
+
+
+    Product product = Product.builder()
+            .name(data.getName())
+            .sku(data.getSku())
+            .price(price)
+            .build();
+    productRepository.save(product);
+
+    // here we can have multiple inventories like same product in multiple warehouses 
+    // so we got data like {
+//   "name": "Laptop",
+//   "sku": "lapy123",
+//   "price": 50000,
+//   "inventories": [
+//     {"warehouseId": 1, "quantity": 10},
+//     {"warehouseId": 2, "quantity": 5},
+//     {"warehouseId": 3, "quantity": -3}]}
+
+    //we can add into multiple warehouse 
+
+    if (data.getInventories() != null) {
+        for (InventoryRequest adj : data.getInventories()) {
+
+            // validating  warehouse andd quantity
+            if (adj.getWarehouseId() == null || adj.getQuantity() == null) continue;
+            if (!warehouseRepository.existsById(adj.getWarehouseId())) continue;
+            if (adj.getQuantity() < 0) continue;
+
+            // check if inventory already exists
+            Inventory inventory = inventoryRepository.findByProductIdAndWarehouseId(product.getId(), adj.getWarehouseId())
+            .orElse(new Inventory());
+
+            inventory.setProduct(product);
+            inventory.setWarehouseId(adj.getWarehouseId());
+            inventory.setQuantity(adj.getQuantity());
+            inventoryRepository.save(inventory);
+        }
+    }
+
+    return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
+            "message", "Product created successfully",
+            "product_id", product.getId()
+    ));
+}

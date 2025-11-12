@@ -1,0 +1,109 @@
+# //Assumptions
+# For each prduct we have threshold value 
+# for recent sales activity we have sales in last month 
+# multiple warehouse per comapny
+# each product can have multiple suppliers we will return all suppliers in a list 
+
+
+
+
+@RestController
+@RequestMapping("/api/companies")
+@RequiredArgsConstructor
+public class AlertController {
+
+    private final InventoryRepository inventoryRepository;
+    private final ProductRepository productRepository;
+    private final WarehouseRepository warehouseRepository;
+    private final SupplierProductRepository supplierProductRepository;
+    private final SupplierRepository supplierRepository;
+    private final SalesRepository salesRepository;
+
+    @GetMapping("/{companyId}/alerts/low-stock")
+    public ResponseEntity<?> getLowStockAlerts(@PathVariable Long companyId) {
+
+        #fetch all warehouese by comapny id 
+        List<Warehouse> warehouses = warehouseRepository.findByCompanyId(companyId);
+        if (warehouses.isEmpty()) {
+            return ResponseEntity.ok(Map.of("alerts", List.of(), # ye all alerts in detailed form 
+                    "totalLowStock_items", 0. # ye total item low stocks 
+            ));
+        }
+
+
+        # here all the warehouses for company with details will come and we are just taking the warehouse
+        # Id and adding them in list as we just need warehouse Id not other info
+        List<Long> warehouseIds = warehouses.stream().map(Warehouse::getId).toList();
+
+       # fetch all inventoriefor these warehouses
+        List<Inventory> inventories = inventoryRepository.findByWarehouseIdIn(warehouseIds);
+        
+
+
+        List<Map<String, Object>> alerts = new ArrayList<>();
+ 
+        #here we will see all the entries in the inventories table 
+        for (Inventory x : inventories) {
+            Product product = x.getProduct();
+
+          # we will check the threshold value fo the product if null we will skip it and 
+          # this getLowStockThreshold will be in Product entity defined  
+            if (product.getLowStockThreshold() == null) continue;
+
+            #sumQuantityByProductAndWarehouseLastMonth this will we a custome function in sale repository 
+            Integer recentSales = salesRepository.sumQuantityByProductAndWarehouseLastMonth(
+                    product.getId(), x.getWarehouseId()
+            );
+
+            if (recentSales == null || recentSales == 0) continue;
+
+           # we will check if current quantity is > = threshold we will skip it 
+            if (x.getQuantity() >= product.getLowStockThreshold()) continue;
+
+          #estimating daisales to find untilstock out 
+            double avgDailySales = recentSales / 30.0;
+            int daysUntilStockout;
+            if (avgDailySales > 0) {
+                daysUntilStockout = (int) Math.floor(x.getQuantity() / avgDailySales);
+            } else {
+                daysUntilStockout = -1; #else like it hase time 
+            }
+
+
+            # for contacing all the suppliers fo the low stock product
+            #first fetching 
+            List<Supplier> suppliers = supplierProductRepository.findSuppliersByProductId(product.getId())
+                    .stream()
+                    .map(supplierRepository::findById)
+                    .flatMap(Optional::stream)
+                    .toList();
+
+            # making list 
+            List<Map<String, Object>> supplierList = new ArrayList<>();
+            for (Supplier s : suppliers) {
+                Map<String, Object> supplierMap = new HashMap<>();
+                supplierMap.put("id", s.getId());
+                supplierMap.put("name", s.getName());
+                supplierMap.put("contact_email", s.getContactEmail());
+                supplierList.add(supplierMap);
+            }
+            
+            #adding data of alert in the alerts list 
+            
+            Map<String, Object> alert = new HashMap<>();
+            alert.put("product_id", product.getId());
+            alert.put("product_name", product.getName());
+            alert.put("sku", product.getSku());
+            alert.put("warehouse_id", inv.getWarehouseId());
+            alert.put("warehouse_name", inv.getWarehouse().getName());
+            alert.put("current_stock", inv.getQuantity());
+            alert.put("threshold", product.getLowStockThreshold());
+            alert.put("days_until_stockout", daysUntilStockout);
+            alert.put("suppliers", supplierList);
+
+            alerts.add(alert);
+        }
+
+        return ResponseEntity.ok(Map.of("alerts", alerts,"total_alerts", alerts.size()));}
+}
+
